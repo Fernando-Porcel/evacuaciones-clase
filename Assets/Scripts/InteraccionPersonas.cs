@@ -55,11 +55,11 @@ public class InteraccionPersonas : MonoBehaviour
             estiloAviso = new GUIStyle(GUI.skin.box)
             {
                 alignment = TextAnchor.MiddleCenter,
-                fontSize = 16
+                fontSize = 18
             };
         }
 
-        Rect aviso = new Rect(Screen.width * 0.5f - 180f, Screen.height - 90f, 360f, 42f);
+        Rect aviso = new Rect(Screen.width * 0.5f - 200f, Screen.height - 96f, 400f, 48f);
         GUI.Box(aviso, "Presiona E para guiar a la persona", estiloAviso);
     }
 }

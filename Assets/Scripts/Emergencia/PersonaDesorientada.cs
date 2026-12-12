@@ -13,8 +13,11 @@ public class PersonaDesorientada : MonoBehaviour
     PersonaEvacuando persona;
     MaterialPropertyBlock bloqueMaterial;
     bool esperandoAyuda;
+    bool ayudaAceptada;
+    bool rescateConfirmado;
 
     public bool EsperandoAyuda => esperandoAyuda;
+    public bool FueGuiada => ayudaAceptada;
 
     void Awake()
     {
@@ -48,8 +51,21 @@ public class PersonaDesorientada : MonoBehaviour
             return false;
 
         esperandoAyuda = false;
+        ayudaAceptada = true;
         persona.SeguirJugador(jugador);
         return true;
+    }
+
+    /// <summary>Registra el rescate cuando esta persona guiada alcanza el punto seguro.</summary>
+    public void ConfirmarRescate()
+    {
+        if (!ayudaAceptada || rescateConfirmado)
+            return;
+
+        rescateConfirmado = true;
+        GestorSimulacro gestor = FindAnyObjectByType<GestorSimulacro>();
+        if (gestor != null)
+            gestor.RegistrarRescate(this);
     }
 
     void Resaltar()

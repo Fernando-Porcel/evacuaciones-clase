@@ -11,6 +11,8 @@ public class GestorEmergencia : MonoBehaviour
 
     bool emergenciaIniciada;
 
+    public bool EmergenciaIniciada => emergenciaIniciada;
+
     void Start()
     {
         // Se conserva el retraso actual para que la actividad previa siga siendo visible.
@@ -27,6 +29,10 @@ public class GestorEmergencia : MonoBehaviour
 
         emergenciaIniciada = true;
         Debug.Log("¡Empezó la emergencia!");
+
+        GestorSimulacro gestorSimulacro = FindAnyObjectByType<GestorSimulacro>();
+        if (gestorSimulacro != null)
+            gestorSimulacro.IniciarSimulacro();
 
         // Usa la plataforma exterior creada para la FICCT, no el marcador del proyecto base.
         GameObject objetoPuntoEncuentro = GameObject.Find("Punto de encuentro exterior");
@@ -47,6 +53,16 @@ public class GestorEmergencia : MonoBehaviour
         // Conserva las acciones actuales: fuego, humo, luces y sonido.
         if (alIniciarEmergencia != null)
             alIniciarEmergencia.Invoke();
+
+        foreach (SenalEmergencia senal in FindObjectsByType<SenalEmergencia>())
+        {
+            if (senal != null)
+                senal.ActivarEmergencia();
+        }
+
+        BloqueoRuta bloqueoRuta = FindAnyObjectByType<BloqueoRuta>();
+        if (bloqueoRuta != null)
+            bloqueoRuta.Programar();
 
         foreach (PersonaEvacuando persona in personas)
         {

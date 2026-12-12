@@ -33,6 +33,9 @@ public class PersonaEvacuando : MonoBehaviour
     Transform objetivoSeguimiento;
     bool esperandoAyuda;
     bool evacuando;
+    bool evacuado;
+
+    public bool EstaEnPuntoEncuentro => evacuado;
 
     void Awake()
     {
@@ -116,7 +119,7 @@ public class PersonaEvacuando : MonoBehaviour
     /// </summary>
     public void Evacuar()
     {
-        if (evacuando || agente == null)
+        if (evacuando || evacuado || agente == null)
             return;
 
         if (puntoEncuentro == null)
@@ -173,7 +176,10 @@ public class PersonaEvacuando : MonoBehaviour
         }
 
         if (evacuando)
+        {
+            RevisarLlegadaAlPuntoEncuentro();
             return;
+        }
 
         if (Time.time < siguienteIntento || agente.pathPending)
             return;
@@ -208,6 +214,34 @@ public class PersonaEvacuando : MonoBehaviour
         {
             agente.SetDestination(puntoJugador.position);
         }
+    }
+
+    void RevisarLlegadaAlPuntoEncuentro()
+    {
+        if (puntoEncuentro == null || agente.pathPending)
+            return;
+
+        if (agente.hasPath && agente.remainingDistance > Mathf.Max(agente.stoppingDistance + 0.2f, 0.6f))
+            return;
+
+        Vector2 posicionPersona = new Vector2(transform.position.x, transform.position.z);
+        Vector2 posicionPunto = new Vector2(puntoEncuentro.position.x, puntoEncuentro.position.z);
+        if (Vector2.Distance(posicionPersona, posicionPunto) > 5f ||
+            Mathf.Abs(transform.position.y - puntoEncuentro.position.y) > 2f)
+            return;
+
+        evacuando = false;
+        evacuado = true;
+        agente.isStopped = true;
+        agente.ResetPath();
+
+        PersonaDesorientada rescatable = GetComponent<PersonaDesorientada>();
+        if (rescatable != null)
+            rescatable.ConfirmarRescate();
+
+        GestorSimulacro gestor = FindAnyObjectByType<GestorSimulacro>();
+        if (gestor != null)
+            gestor.RegistrarPersonaSalvada(this);
     }
 
     bool ElegirDestinoActividad()

@@ -1,14 +1,14 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class LucesAlarma : MonoBehaviour
 {
     [SerializeField] Light[] luces;
     [SerializeField] Light sol;
-    [SerializeField] float intensidadMaxima = 4f;
-    [SerializeField] float velocidad = 2f;
-    [SerializeField] float intendidadSolEmergencia = 0.4f;
-    [SerializeField] float intensidadCieloEmergencia = 0.3f;
+    [SerializeField] float intensidadMaxima = 2.2f;
+    [SerializeField] float velocidad = 0.8f;
+    [SerializeField] float intensidadCieloEmergencia = 0.5f;
 
     bool activas;
 
@@ -16,21 +16,37 @@ public class LucesAlarma : MonoBehaviour
     {
         foreach (Light luz in luces)
         {
-            luz.enabled = false;
+            if (luz != null)
+                luz.enabled = false;
         }
     }
 
     public void Activar()
     {
         activas = true;
-        sol.intensity = intendidadSolEmergencia;
+        if (sol != null)
+            sol.enabled = false;
 
         RenderSettings.ambientIntensity = intensidadCieloEmergencia;
         DynamicGI.UpdateEnvironment();
 
+        HashSet<Light> lucesEmergencia = new HashSet<Light>(luces);
+        foreach (Light luz in FindObjectsByType<Light>())
+        {
+            if (luz == null || lucesEmergencia.Contains(luz))
+                continue;
+
+            // Los focos que nacen del incendio iluminan el fuego, no son luces normales.
+            if (luz.GetComponentInParent<Fuego>() != null)
+                continue;
+
+            luz.enabled = false;
+        }
+
         foreach (Light luz in luces)
         {
-            luz.enabled = true;
+            if (luz != null)
+                luz.enabled = true;
         }
     }
 
@@ -41,10 +57,11 @@ public class LucesAlarma : MonoBehaviour
             return;
         }
 
-        float latido = Mathf.PingPong(Time.time * velocidad, 1f);
+        float latido = 0.9f + 0.1f * Mathf.PingPong(Time.time * velocidad, 1f);
         foreach (Light luz in luces)
         {
-            luz.intensity = latido * intensidadMaxima;
+            if (luz != null)
+                luz.intensity = intensidadMaxima * (0.6f + 0.4f * latido);
         }
     }
 }
