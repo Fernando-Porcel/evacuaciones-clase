@@ -136,6 +136,16 @@ public static class GenerarEstructuraFICCT
                 {
                     float posicionX = CentroEdificio.x - AnchoEdificio / 2f + TamanoModulo / 2f + x * TamanoModulo;
                     float posicionZ = CentroEdificio.z - LargoEdificio / 2f + TamanoModulo / 2f + z * TamanoModulo;
+                    if (x == 1 && z == 0)
+                    {
+                        CrearModuloPisoConHuecoEscalera(
+                            grupoNivel.transform,
+                            "Modulo piso " + (x + 1) + "-" + (z + 1) + " - hueco escalera",
+                            new Vector3(posicionX, y, posicionZ),
+                            prefabPiso.GetComponent<Renderer>().sharedMaterial);
+                        continue;
+                    }
+
                     GameObject modulo = (GameObject)PrefabUtility.InstantiatePrefab(prefabPiso);
                     Undo.RegisterCreatedObjectUndo(modulo, "Colocar módulo de piso");
                     modulo.name = "Modulo piso " + (x + 1) + "-" + (z + 1);
@@ -144,6 +154,54 @@ public static class GenerarEstructuraFICCT
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Sustituye un módulo de losa de 6 x 6 m por cuatro piezas que dejan
+    /// una abertura de 3.5 m de ancho por 4.8 m hacia el pasillo.
+    /// </summary>
+    public static GameObject CrearModuloPisoConHuecoEscalera(
+        Transform padre, string nombre, Vector3 posicionCentro, Material material)
+    {
+        const float medioModulo = TamanoModulo / 2f;
+        const float grosor = 0.2f;
+        const float huecoXMin = 1.25f;
+        const float huecoXMax = 4.75f;
+        const float huecoZMin = 0.7f;
+        const float huecoZMax = 5.5f;
+
+        GameObject modulo = new GameObject(nombre);
+        Undo.RegisterCreatedObjectUndo(modulo, "Crear losa con hueco para escalera");
+        modulo.transform.SetParent(padre, true);
+        modulo.transform.SetPositionAndRotation(posicionCentro, Quaternion.identity);
+        modulo.transform.localScale = Vector3.one;
+
+        CrearSegmentoLosa(modulo.transform, "Losa lateral izquierda",
+            new Vector3(-medioModulo + huecoXMin / 2f, 0f, 0f),
+            new Vector3(huecoXMin, grosor, TamanoModulo), material);
+        CrearSegmentoLosa(modulo.transform, "Losa lateral derecha",
+            new Vector3((huecoXMax + TamanoModulo) / 2f - medioModulo, 0f, 0f),
+            new Vector3(TamanoModulo - huecoXMax, grosor, TamanoModulo), material);
+        CrearSegmentoLosa(modulo.transform, "Losa borde exterior del hueco",
+            new Vector3((huecoXMin + huecoXMax) / 2f - medioModulo, 0f, -medioModulo + huecoZMin / 2f),
+            new Vector3(huecoXMax - huecoXMin, grosor, huecoZMin), material);
+        CrearSegmentoLosa(modulo.transform, "Losa borde pasillo del hueco",
+            new Vector3((huecoXMin + huecoXMax) / 2f - medioModulo, 0f, (huecoZMax + TamanoModulo) / 2f - medioModulo),
+            new Vector3(huecoXMax - huecoXMin, grosor, TamanoModulo - huecoZMax), material);
+
+        return modulo;
+    }
+
+    static void CrearSegmentoLosa(
+        Transform padre, string nombre, Vector3 centroLocal, Vector3 dimensiones, Material material)
+    {
+        GameObject segmento = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Undo.RegisterCreatedObjectUndo(segmento, "Crear " + nombre);
+        segmento.name = nombre;
+        segmento.transform.SetParent(padre, false);
+        segmento.transform.localPosition = centroLocal;
+        segmento.transform.localScale = dimensiones;
+        segmento.GetComponent<Renderer>().sharedMaterial = material;
     }
 
     static void CrearCubierta(Transform padre, GameObject prefabPiso)
