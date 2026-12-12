@@ -9,6 +9,7 @@ using UnityEngine;
 public static class GenerarAulasFICCT
 {
     const string RutaPrefabAula = "Assets/Prefabs/Aula.prefab";
+    const string RutaPrefabLaboratorio = "Assets/Prefabs/LaboratorioComputo.prefab";
     const string RutaMaterialMesa = "Assets/Materiales/Mat_AulaMesa.mat";
     const string RutaMaterialSilla = "Assets/Materiales/Mat_AulaSilla.mat";
     const string RutaMaterialPizarra = "Assets/Materiales/Mat_AulaPizarra.mat";
@@ -51,10 +52,19 @@ public static class GenerarAulasFICCT
             return;
         }
 
-        GameObject prefabAula = CrearPrefabAula(pared, acento, mesa, silla, pizarra, ventana, piso);
+        GameObject prefabAula = AssetDatabase.LoadAssetAtPath<GameObject>(RutaPrefabAula);
+        if (prefabAula == null)
+            prefabAula = CrearPrefabAula(pared, acento, mesa, silla, pizarra, ventana, piso);
         if (prefabAula == null)
         {
             Debug.LogError("No se pudo crear Assets/Prefabs/Aula.prefab.");
+            return;
+        }
+
+        GameObject prefabLaboratorio = CrearPrefabLaboratorio(prefabAula, mesa, silla, pizarra, ventana);
+        if (prefabLaboratorio == null)
+        {
+            Debug.LogError("No se pudo crear Assets/Prefabs/LaboratorioComputo.prefab.");
             return;
         }
 
@@ -80,11 +90,16 @@ public static class GenerarAulasFICCT
                     new[] { 0, 1, 2, 3 }, new[] { 0, 1, 2, 3 });
                 CrearZonaDescanso(grupoNivel.transform, nivel, mesa, silla);
             }
-            else if (nivel == 3 || nivel == 4)
+            else if (nivel == 3)
             {
-                // Los pisos superiores aprovechan cinco módulos de cada lado.
                 AgregarAulas(grupoNivel.transform, prefabAula, nivel,
                     new[] { 0, 1, 2, 3, 4 }, new[] { 0, 1, 2, 3, 4 });
+            }
+            else if (nivel == 4)
+            {
+                // El último piso reutiliza el aula de cómputo con la misma distribución.
+                AgregarAulas(grupoNivel.transform, prefabLaboratorio, nivel,
+                    new[] { 0, 1, 2, 3, 4 }, new[] { 0, 1, 2, 3, 4 }, true);
             }
         }
 
@@ -94,7 +109,97 @@ public static class GenerarAulasFICCT
         Undo.CollapseUndoOperations(grupoUndo);
         Selection.activeGameObject = conjunto;
 
-        Debug.Log("Aula.prefab de 7.5 x 8 m y pasillos centrales de 3 m regenerados. Pisos 1 y 2: ocho aulas y zona de descanso; pisos 3 y 4: diez módulos de aula cada uno. El recibidor y el núcleo de escaleras y ascensores quedan reservados.");
+        Debug.Log("Aula.prefab existente reutilizado y LaboratorioComputo.prefab de 7.5 x 8 m regenerado con pasillos centrales de 3 m. Pisos 1 y 2: ocho aulas y zona de descanso; piso 3: diez aulas; piso 4: diez laboratorios con 12 estaciones de estudiantes y una docente cada uno.");
+    }
+
+    static GameObject CrearPrefabLaboratorio(
+        GameObject prefabAula, Material mesa, Material silla, Material teclado, Material pantalla)
+    {
+        if (prefabAula == null)
+            return null;
+
+        GameObject laboratorio = PrefabUtility.LoadPrefabContents(RutaPrefabAula);
+        try
+        {
+            var mueblesAula = new System.Collections.Generic.List<GameObject>();
+            for (int i = 0; i < laboratorio.transform.childCount; i++)
+            {
+                Transform hijo = laboratorio.transform.GetChild(i);
+                if (hijo.name.StartsWith("Pupitre ") || hijo.name.StartsWith("Silla "))
+                    mueblesAula.Add(hijo.gameObject);
+            }
+
+            foreach (GameObject mueble in mueblesAula)
+                Object.DestroyImmediate(mueble);
+
+            Transform pizarraDocente = laboratorio.transform.Find("Mesa docente");
+            if (pizarraDocente != null)
+                Object.DestroyImmediate(pizarraDocente.gameObject);
+
+            Transform sillaDocente = laboratorio.transform.Find("Silla docente");
+            if (sillaDocente != null)
+                Object.DestroyImmediate(sillaDocente.gameObject);
+
+            int numero = 1;
+            float[] filasX = { 2.7f, 4.5f, 6.3f };
+            float[] columnasZ = { 1.4f, 2.9f, 4.4f, 5.9f };
+            foreach (float x in filasX)
+            {
+                foreach (float z in columnasZ)
+                {
+                    CrearEstacionComputo(laboratorio.transform,
+                        "Estacion de computo " + numero,
+                        new Vector3(x, 0f, z), mesa, teclado, pantalla);
+                    CrearSilla(laboratorio.transform,
+                        "Silla laboratorio " + numero,
+                        new Vector3(x + 0.9f, 0f, z), silla);
+                    numero++;
+                }
+            }
+
+            CrearEstacionComputo(laboratorio.transform,
+                "Estacion docente", new Vector3(1.1f, 0f, 3.75f), mesa, teclado, pantalla);
+            CrearSilla(laboratorio.transform, "Silla docente laboratorio",
+                new Vector3(1.95f, 0f, 3.75f), silla);
+
+            return PrefabUtility.SaveAsPrefabAsset(laboratorio, RutaPrefabLaboratorio);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(laboratorio);
+        }
+    }
+
+    static void CrearEstacionComputo(
+        Transform padre, string nombre, Vector3 posicion,
+        Material materialMesa, Material materialTeclado, Material materialPantalla)
+    {
+        GameObject estacion = new GameObject(nombre);
+        estacion.transform.SetParent(padre, false);
+        estacion.transform.localPosition = posicion;
+
+        CrearCubo(estacion.transform, "Mesa", new Vector3(0f, 0.74f, 0f),
+            new Vector3(1.1f, 0.06f, 0.92f), materialMesa);
+        CrearCubo(estacion.transform, "Pata izquierda frontal", new Vector3(-0.43f, 0.36f, -0.34f),
+            new Vector3(0.05f, 0.72f, 0.05f), materialMesa);
+        CrearCubo(estacion.transform, "Pata izquierda trasera", new Vector3(-0.43f, 0.36f, 0.34f),
+            new Vector3(0.05f, 0.72f, 0.05f), materialMesa);
+        CrearCubo(estacion.transform, "Pata derecha frontal", new Vector3(0.43f, 0.36f, -0.34f),
+            new Vector3(0.05f, 0.72f, 0.05f), materialMesa);
+        CrearCubo(estacion.transform, "Pata derecha trasera", new Vector3(0.43f, 0.36f, 0.34f),
+            new Vector3(0.05f, 0.72f, 0.05f), materialMesa);
+
+        // La pantalla mira hacia la pizarra, situada en el extremo de X negativo.
+        CrearCubo(estacion.transform, "Carcasa monitor", new Vector3(-0.32f, 1.03f, 0f),
+            new Vector3(0.08f, 0.48f, 0.62f), materialMesa, false);
+        CrearCubo(estacion.transform, "Pantalla monitor", new Vector3(-0.368f, 1.04f, 0f),
+            new Vector3(0.018f, 0.37f, 0.51f), materialPantalla, false);
+        CrearCubo(estacion.transform, "Soporte monitor", new Vector3(-0.32f, 0.81f, 0f),
+            new Vector3(0.09f, 0.12f, 0.12f), materialMesa, false);
+        CrearCubo(estacion.transform, "Teclado", new Vector3(0.12f, 0.79f, 0f),
+            new Vector3(0.32f, 0.035f, 0.5f), materialTeclado, false);
+        CrearCubo(estacion.transform, "Mouse", new Vector3(0.18f, 0.79f, 0.34f),
+            new Vector3(0.13f, 0.035f, 0.09f), materialTeclado, false);
     }
 
     static GameObject CrearPrefabAula(
@@ -238,19 +343,24 @@ public static class GenerarAulasFICCT
             new Vector3(0.035f, 0.45f, 0.035f), material, false);
     }
 
-    static void AgregarAulas(Transform padre, GameObject prefab, int nivel, int[] bahiasIzquierda, int[] bahiasDerecha)
+    static void AgregarAulas(
+        Transform padre, GameObject prefab, int nivel,
+        int[] bahiasIzquierda, int[] bahiasDerecha, bool laboratorio = false)
     {
         foreach (int bahia in bahiasIzquierda)
-            AgregarAula(padre, prefab, nivel, bahia, true);
+            AgregarAula(padre, prefab, nivel, bahia, true, laboratorio);
         foreach (int bahia in bahiasDerecha)
-            AgregarAula(padre, prefab, nivel, bahia, false);
+            AgregarAula(padre, prefab, nivel, bahia, false, laboratorio);
     }
 
-    static void AgregarAula(Transform padre, GameObject prefab, int nivel, int bahia, bool izquierda)
+    static void AgregarAula(
+        Transform padre, GameObject prefab, int nivel, int bahia,
+        bool izquierda, bool laboratorio = false)
     {
         GameObject aula = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         Undo.RegisterCreatedObjectUndo(aula, "Colocar aula reutilizable");
-        aula.name = "Aula N" + nivel + " Bahia " + (bahia + 1) + (izquierda ? " izquierda" : " derecha");
+        aula.name = (laboratorio ? "Laboratorio computo N" : "Aula N") + nivel
+            + " Bahia " + (bahia + 1) + (izquierda ? " izquierda" : " derecha");
         aula.transform.SetParent(padre, false);
 
         float xInicioLocal = InicioAulasX - CentroEdificioX + bahia * AnchoModulo;

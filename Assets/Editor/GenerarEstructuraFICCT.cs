@@ -158,7 +158,7 @@ public static class GenerarEstructuraFICCT
 
     /// <summary>
     /// Sustituye un módulo de losa de 6 x 6 m por cuatro piezas que dejan
-    /// una abertura de 3.5 m de ancho por 4.8 m hacia el pasillo.
+    /// la abertura original de 3.5 x 4.8 m alrededor de la escalera.
     /// </summary>
     public static GameObject CrearModuloPisoConHuecoEscalera(
         Transform padre, string nombre, Vector3 posicionCentro, Material material)
