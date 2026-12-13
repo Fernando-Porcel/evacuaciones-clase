@@ -9,7 +9,6 @@ public class GestorSimulacro : MonoBehaviour
 {
     const float RADIO_ZONA_SEGURA = 5f;
     const float DIFERENCIA_ALTURA_MAXIMA = 2f;
-    const float ESPERA_MINIMA_GRUPO = 12f;
 
     [Header("Objetivo")]
     [SerializeField, Min(1)] int rescatesNecesariosParaExito = 6;
@@ -53,6 +52,7 @@ public class GestorSimulacro : MonoBehaviour
     public int MisionesTotales => rescatesTotales + 2;
     public int PuntajeTotal => puntajeTotal;
     public int PuntajeMaximo => puntajeMaximo;
+    public bool ResultadoFinalizado => resultadoFinal;
 
     void Awake()
     {
@@ -155,7 +155,7 @@ public class GestorSimulacro : MonoBehaviour
                 return;
             }
 
-            float esperaMinima = Mathf.Max(ESPERA_MINIMA_GRUPO, esperaEnPuntoEncuentro);
+            float esperaMinima = Mathf.Max(0f, esperaEnPuntoEncuentro);
 
             // La cuenta se congela al completar el objetivo y llegar con todo el grupo.
             if (Time.time - tiempoLlegada < esperaMinima)
