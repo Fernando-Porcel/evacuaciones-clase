@@ -9,6 +9,7 @@ public class Fuego : MonoBehaviour
     const float MAXIMO_SEGUNDOS_ENTRE_PROPAGACIONES = 10f;
     const float LIMITE_Z_PASILLO = 1.5f;
     const float DESPLAZAMIENTO_Z_PASILLO = 0.85f;
+    const float MULTIPLICADOR_VOLUMEN_SONIDO_FUEGO = 0.4f;
 
     [Header("Partes del fuego")]
     [SerializeField] ParticleSystem llamas;
@@ -62,7 +63,10 @@ public class Fuego : MonoBehaviour
         if (luz != null)
             luz.enabled = false;
         if (sonido != null)
+        {
+            sonido.volume *= MULTIPLICADOR_VOLUMEN_SONIDO_FUEGO;
             sonido.Stop();
+        }
         if (zonaDano != null)
             zonaDano.enabled = false;
         if (obstaculo != null)

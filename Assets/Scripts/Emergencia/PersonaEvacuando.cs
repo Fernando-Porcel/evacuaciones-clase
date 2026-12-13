@@ -75,9 +75,29 @@ public class PersonaEvacuando : MonoBehaviour
 
     void Start()
     {
+        IgnorarColisionFisicaConJugador();
         AsegurarNavMesh();
 
         siguienteIntento = Time.time + Random.Range(0f, 0.8f);
+    }
+
+    void IgnorarColisionFisicaConJugador()
+    {
+        ControladorPrimeraPersona controladorJugador = FindAnyObjectByType<ControladorPrimeraPersona>();
+        CharacterController colisionadorJugador = controladorJugador != null
+            ? controladorJugador.GetComponent<CharacterController>()
+            : null;
+
+        if (colisionadorJugador == null)
+            return;
+
+        foreach (Collider colisionadorPersona in GetComponentsInChildren<Collider>(true))
+        {
+            if (colisionadorPersona == null || !colisionadorPersona.enabled || colisionadorPersona.isTrigger)
+                continue;
+
+            Physics.IgnoreCollision(colisionadorJugador, colisionadorPersona, true);
+        }
     }
 
     /// <summary>
@@ -298,7 +318,7 @@ public class PersonaEvacuando : MonoBehaviour
             return false;
 
         siguienteReintentoNavMesh = Time.time + 0.75f;
-        if (!NavMesh.SamplePosition(transform.position, out NavMeshHit puntoCercano, 1.25f, agente.areaMask))
+        if (!BuscarPuntoNavMeshSeguro(out NavMeshHit puntoCercano))
             return false;
 
         if (!agente.Warp(puntoCercano.position))
@@ -308,6 +328,72 @@ public class PersonaEvacuando : MonoBehaviour
         if (evacuando || objetivoSeguimiento != null)
             agente.isStopped = false;
         return agente.isOnNavMesh;
+    }
+
+    bool BuscarPuntoNavMeshSeguro(out NavMeshHit mejorPunto)
+    {
+        mejorPunto = default;
+        float mejorDistancia = float.PositiveInfinity;
+        Vector3 origen = transform.position;
+        const float distanciaMaxima = 2.5f;
+        const float pasoRadio = 0.25f;
+        const int muestrasPorAnillo = 16;
+
+        for (float radio = 0f; radio <= distanciaMaxima; radio += pasoRadio)
+        {
+            int muestras = radio < 0.01f ? 1 : muestrasPorAnillo;
+            for (int i = 0; i < muestras; i++)
+            {
+                float angulo = i * (Mathf.PI * 2f / muestrasPorAnillo);
+                Vector3 candidato = origen + new Vector3(Mathf.Cos(angulo) * radio, 0f, Mathf.Sin(angulo) * radio);
+                if (!NavMesh.SamplePosition(candidato, out NavMeshHit punto, 0.18f, agente.areaMask))
+                    continue;
+
+                if (Mathf.Abs(punto.position.y - origen.y) > 0.75f)
+                    continue;
+
+                NavMeshHit borde;
+                if (!NavMesh.FindClosestEdge(punto.position, out borde, agente.areaMask) ||
+                    borde.distance < agente.radius + 0.1f)
+                    continue;
+
+                Vector3 baseCapsula = punto.position + Vector3.up * agente.baseOffset;
+                float radioCapsula = Mathf.Max(0.05f, agente.radius * 0.9f);
+                Vector3 extremoInferior = baseCapsula + Vector3.up * radioCapsula;
+                Vector3 extremoSuperior = baseCapsula + Vector3.up * Mathf.Max(radioCapsula, agente.height - radioCapsula);
+                Collider[] colisiones = Physics.OverlapCapsule(extremoInferior, extremoSuperior, radioCapsula,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+                bool bloqueado = false;
+                foreach (Collider colision in colisiones)
+                {
+                    if (colision.transform != transform && !colision.transform.IsChildOf(transform))
+                    {
+                        bloqueado = true;
+                        break;
+                    }
+                }
+
+                if (bloqueado)
+                    continue;
+
+                Vector3 origenRayo = origen + Vector3.up * Mathf.Min(0.6f, agente.height * 0.5f);
+                Vector3 destinoRayo = punto.position + Vector3.up * Mathf.Min(0.6f, agente.height * 0.5f);
+                if (Physics.Linecast(origenRayo, destinoRayo, out RaycastHit impacto,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                    impacto.collider.transform != transform && !impacto.collider.transform.IsChildOf(transform))
+                    continue;
+
+                float distancia = (punto.position - origen).sqrMagnitude;
+                if (distancia >= mejorDistancia)
+                    continue;
+
+                mejorDistancia = distancia;
+                mejorPunto = punto;
+            }
+        }
+
+        return !float.IsPositiveInfinity(mejorDistancia);
     }
 
     void RevisarLlegadaAlPuntoEncuentro()
