@@ -50,16 +50,19 @@ public class InteraccionPersonas : MonoBehaviour
         if (objetivo == null || !objetivo.EsperandoAyuda)
             return;
 
+        InterfazJugador.Aplicar();
         if (estiloAviso == null)
         {
             estiloAviso = new GUIStyle(GUI.skin.box)
             {
                 alignment = TextAnchor.MiddleCenter,
-                fontSize = 18
+                fontSize = 16,
+                wordWrap = true
             };
         }
 
-        Rect aviso = new Rect(Screen.width * 0.5f - 200f, Screen.height - 96f, 400f, 48f);
-        GUI.Box(aviso, "Presiona E para guiar a la persona", estiloAviso);
+        Rect aviso = new Rect(InterfazJugador.Ancho * 0.5f - 260f, InterfazJugador.Alto - 96f, 520f, 48f);
+        string mensaje = $"Presiona E para guiar a {objetivo.Cargo} (+{objetivo.PuntosRescate} puntos)";
+        GUI.Box(aviso, mensaje, estiloAviso);
     }
 }

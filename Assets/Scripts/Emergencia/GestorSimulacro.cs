@@ -10,10 +10,9 @@ public class GestorSimulacro : MonoBehaviour
     const float RADIO_ZONA_SEGURA = 5f;
     const float DIFERENCIA_ALTURA_MAXIMA = 2f;
     const float ESPERA_MINIMA_GRUPO = 12f;
-    const float ESPERA_MAXIMA_RESCATE = 30f;
 
     [Header("Objetivo")]
-    [SerializeField, Min(1)] int rescatesNecesariosParaExito = 1;
+    [SerializeField, Min(1)] int rescatesNecesariosParaExito = 6;
     [SerializeField, Min(30f)] float limiteSegundos = 180f;
     [SerializeField, Min(0f)] float esperaEnPuntoEncuentro = 12f;
 
@@ -27,8 +26,11 @@ public class GestorSimulacro : MonoBehaviour
     HumoAmbiente humo;
     BloqueoRuta bloqueoRuta;
     PersonaEvacuando[] personas;
+    PersonaDesorientada[] objetivosRescate;
     int personasTotales;
     int rescatesTotales;
+    int puntajeTotal;
+    int puntajeMaximo;
     bool misionExtintor;
     bool misionPulsador;
     bool emergenciaIniciada;
@@ -42,15 +44,20 @@ public class GestorSimulacro : MonoBehaviour
     float tiempoFinal;
     GUIStyle estiloTitulo;
     GUIStyle estiloTexto;
+    GUIStyle estiloHud;
     GUIStyle estiloEstado;
     GUIStyle estiloBoton;
 
     public int PersonasSalvadas => personasSalvadas.Count;
     public int MisionesCompletadas => rescatesCompletados.Count + (misionPulsador ? 1 : 0) + (misionExtintor ? 1 : 0);
     public int MisionesTotales => rescatesTotales + 2;
+    public int PuntajeTotal => puntajeTotal;
+    public int PuntajeMaximo => puntajeMaximo;
 
     void Awake()
     {
+        // Las personas están repartidas en 4 pisos: hacen falta al menos 6 minutos.
+        limiteSegundos = Mathf.Max(limiteSegundos, 360f);
         saludJugador = FindAnyObjectByType<SaludJugador>();
         if (saludJugador != null)
         {
@@ -66,7 +73,14 @@ public class GestorSimulacro : MonoBehaviour
         bloqueoRuta = FindAnyObjectByType<BloqueoRuta>();
         personas = FindObjectsByType<PersonaEvacuando>();
         personasTotales = personas.Length;
-        rescatesTotales = FindObjectsByType<PersonaDesorientada>().Length;
+        objetivosRescate = FindObjectsByType<PersonaDesorientada>();
+        rescatesTotales = objetivosRescate.Length;
+        rescatesNecesariosParaExito = Mathf.Max(1, rescatesTotales);
+        foreach (PersonaDesorientada objetivo in objetivosRescate)
+        {
+            if (objetivo != null)
+                puntajeMaximo += objetivo.PuntosRescate;
+        }
     }
 
     /// <summary>Empieza a medir el simulacro cuando suena la alarma.</summary>
@@ -91,8 +105,10 @@ public class GestorSimulacro : MonoBehaviour
     /// <summary>Completa una misión de rescate cuando la persona guiada ya está a salvo.</summary>
     public void RegistrarRescate(PersonaDesorientada persona)
     {
-        if (persona != null)
-            rescatesCompletados.Add(persona);
+        if (persona == null || !rescatesCompletados.Add(persona))
+            return;
+
+        puntajeTotal += persona.PuntosRescate;
     }
 
     /// <summary>El extintor completa la misión extra al apagar el fuego pequeño.</summary>
@@ -120,8 +136,11 @@ public class GestorSimulacro : MonoBehaviour
 
         float tiempoTranscurrido = Time.time - tiempoInicio;
         bool llegoAlPunto = jugador != null && puntoEncuentro != null && EstaEnZonaSegura(jugador);
+        bool todosRescatados = rescatesTotales > 0 &&
+                               rescatesCompletados.Count >= rescatesNecesariosParaExito;
 
-        if (llegoAlPunto)
+        // Cada entrega aumenta el avance, pero el resultado solo aparece al completar las seis.
+        if (llegoAlPunto && todosRescatados)
         {
             if (!esperandoResultado)
             {
@@ -132,32 +151,30 @@ public class GestorSimulacro : MonoBehaviour
 
             if (!llegadaDentroDelLimite)
             {
-                Finalizar(false, "Se agotaron los tres minutos antes de llegar al punto de encuentro.");
+                Finalizar(false, "Se agotó el tiempo antes de llegar al punto de encuentro.");
                 return;
             }
 
-            bool rescateMinimoCumplido = rescatesCompletados.Count >= rescatesNecesariosParaExito;
             float esperaMinima = Mathf.Max(ESPERA_MINIMA_GRUPO, esperaEnPuntoEncuentro);
 
-            // La cuenta se congela al llegar a la zona segura mientras el grupo termina de reunirse.
+            // La cuenta se congela al completar el objetivo y llegar con todo el grupo.
             if (Time.time - tiempoLlegada < esperaMinima)
                 return;
 
-            // Si una persona guiada todavía está llegando, dale tiempo a completar su recorrido.
-            if (!rescateMinimoCumplido && Time.time - tiempoLlegada < ESPERA_MAXIMA_RESCATE)
-                return;
-
-            string motivo = rescateMinimoCumplido
-                ? "Llegaste a salvo al punto de encuentro y rescataste a una persona."
-                : "Llegaste al punto de encuentro, pero ninguna persona guiada alcanzó la zona segura.";
-            Finalizar(rescateMinimoCumplido, motivo);
+            Finalizar(true, "Llegaste al punto de encuentro con las seis personas a salvo.");
             return;
         }
 
         esperandoResultado = false;
 
         if (tiempoTranscurrido >= limiteSegundos)
-            Finalizar(false, "Se agotaron los tres minutos de evacuación.");
+        {
+            int personasPendientes = Mathf.Max(0, rescatesNecesariosParaExito - rescatesCompletados.Count);
+            string motivo = personasPendientes > 0
+                ? $"Se agotó el tiempo; faltaron {personasPendientes} personas por rescatar."
+                : "Se agotó el tiempo antes de llegar al punto de encuentro.";
+            Finalizar(false, motivo);
+        }
     }
 
     void RegistrarPersonasEnZonaSegura()
@@ -208,6 +225,7 @@ public class GestorSimulacro : MonoBehaviour
 
     void OnGUI()
     {
+        InterfazJugador.Aplicar();
         PrepararEstilos();
 
         if (resultadoFinal)
@@ -217,39 +235,78 @@ public class GestorSimulacro : MonoBehaviour
         }
 
         if (emergenciaIniciada)
+        {
             DibujarObjetivos();
+            DibujarMision();
+        }
+    }
+
+    /// <summary>Lista dónde está cada persona que falta por rescatar.</summary>
+    void DibujarMision()
+    {
+        SortedDictionary<string, int> pendientes = new SortedDictionary<string, int>();
+        int siguiendo = 0;
+        foreach (PersonaDesorientada persona in objetivosRescate)
+        {
+            if (persona == null || rescatesCompletados.Contains(persona))
+                continue;
+
+            if (persona.FueGuiada)
+            {
+                siguiendo++;
+                continue;
+            }
+
+            pendientes.TryGetValue(persona.Lugar, out int cantidad);
+            pendientes[persona.Lugar] = cantidad + 1;
+        }
+
+        string texto = "MISIÓN";
+        foreach (KeyValuePair<string, int> lugar in pendientes)
+            texto += $"\n• {lugar.Key} ({lugar.Value})";
+
+        if (siguiendo > 0)
+            texto += $"\nTe siguen: {siguiendo}";
+        else if (pendientes.Count == 0)
+            texto = "¡Todos a salvo!";
+
+        const float ancho = 220f;
+        float alto = estiloHud.CalcHeight(new GUIContent(texto), ancho - 16f) + 10f;
+        Rect caja = new Rect(InterfazJugador.Ancho - ancho - 8f, 8f, ancho, alto);
+        GUI.Box(caja, GUIContent.none);
+        GUI.Label(new Rect(caja.x + 8f, caja.y + 5f, ancho - 16f, alto - 10f), texto, estiloHud);
     }
 
     void DibujarObjetivos()
     {
-        const float ancho = 360f;
-        const float alto = 195f;
-        Rect caja = new Rect(14f, 14f, ancho, alto);
-        GUI.Box(caja, GUIContent.none);
-
         float instanteActual = esperandoResultado ? tiempoLlegada : Time.time;
         float tiempo = Mathf.Max(0f, instanteActual - tiempoInicio);
-        GUI.Label(new Rect(caja.x + 12f, caja.y + 8f, ancho - 24f, 24f), "SIMULACRO", estiloTitulo);
-        GUI.Label(new Rect(caja.x + 12f, caja.y + 34f, ancho - 24f, 20f), $"Tiempo: {FormatearTiempo(tiempo)} / {FormatearTiempo(limiteSegundos)}", estiloTexto);
-        GUI.Label(new Rect(caja.x + 12f, caja.y + 55f, ancho - 24f, 20f), $"Personas a salvo: {personasSalvadas.Count}/{personasTotales}", estiloTexto);
-        GUI.Label(new Rect(caja.x + 12f, caja.y + 76f, ancho - 24f, 20f), $"Rescates: {rescatesCompletados.Count}/{rescatesTotales}   Misiones: {MisionesCompletadas}/{MisionesTotales}", estiloTexto);
 
-        string objetivo = esperandoResultado
-            ? "Grupo llegando; tiempo pausado en la zona segura."
-            : "Objetivo: rescata al menos a una persona y llega al punto de encuentro.";
-        GUI.Label(new Rect(caja.x + 12f, caja.y + 101f, ancho - 24f, 36f), objetivo, estiloTexto);
+        string texto = $"Tiempo {FormatearTiempo(tiempo)} / {FormatearTiempo(limiteSegundos)}" +
+                       $"\nRescates {rescatesCompletados.Count}/{rescatesTotales}   Puntos {puntajeTotal}" +
+                       $"\nA salvo {personasSalvadas.Count}/{personasTotales}";
 
-        string estadoRuta = bloqueoRuta != null && bloqueoRuta.Bloqueado
-            ? "Ruta parcialmente bloqueada: rodea los escombros."
-            : "Extra: apaga el fuego pequeño con el extintor.";
-        GUI.Label(new Rect(caja.x + 12f, caja.y + 146f, ancho - 24f, 32f), estadoRuta, estiloTexto);
+        // Las indicaciones solo aparecen cuando hacen falta, para no tapar la vista.
+        if (esperandoResultado)
+            texto += "\nConfirmando llegada...";
+        else if (rescatesCompletados.Count >= rescatesNecesariosParaExito)
+            texto += "\nVuelve al punto de encuentro";
+        if (bloqueoRuta != null && bloqueoRuta.Bloqueado)
+            texto += "\nRuta bloqueada: rodea";
+
+        const float ancho = 200f;
+        float alto = estiloHud.CalcHeight(new GUIContent(texto), ancho - 16f) + 10f;
+        // Debajo de la barra de vida.
+        Rect caja = new Rect(8f, 44f, ancho, alto);
+        GUI.Box(caja, GUIContent.none);
+        GUI.Label(new Rect(caja.x + 8f, caja.y + 5f, ancho - 16f, alto - 10f), texto, estiloHud);
     }
 
     void DibujarResultados()
     {
-        float ancho = Mathf.Min(560f, Screen.width - 32f);
-        float alto = 320f;
-        Rect caja = new Rect((Screen.width - ancho) * 0.5f, (Screen.height - alto) * 0.5f, ancho, alto);
+        float ancho = Mathf.Min(560f, InterfazJugador.Ancho - 32f);
+        float alto = 344f;
+        Rect caja = new Rect((InterfazJugador.Ancho - ancho) * 0.5f, (InterfazJugador.Alto - alto) * 0.5f, ancho, alto);
         GUI.Box(caja, GUIContent.none);
 
         GUI.Label(new Rect(caja.x + 24f, caja.y + 22f, ancho - 48f, 46f), exito ? "¡GANASTE!" : "¡PERDISTE!", estiloTitulo);
@@ -257,8 +314,9 @@ public class GestorSimulacro : MonoBehaviour
         GUI.Label(new Rect(caja.x + 24f, caja.y + 126f, ancho - 48f, 26f), $"Tiempo de evacuación: {FormatearTiempo(tiempoFinal)}", estiloTexto);
         GUI.Label(new Rect(caja.x + 24f, caja.y + 158f, ancho - 48f, 26f), $"Personas salvadas: {personasSalvadas.Count}/{personasTotales}", estiloTexto);
         GUI.Label(new Rect(caja.x + 24f, caja.y + 190f, ancho - 48f, 26f), $"Misiones cumplidas: {MisionesCompletadas}/{MisionesTotales}", estiloTexto);
+        GUI.Label(new Rect(caja.x + 24f, caja.y + 222f, ancho - 48f, 26f), $"Rescates: {rescatesCompletados.Count}/{rescatesTotales}   Puntaje: {puntajeTotal}/{puntajeMaximo}", estiloTexto);
 
-        if (GUI.Button(new Rect(caja.x + (ancho - 250f) * 0.5f, caja.y + 258f, 250f, 44f), "Reiniciar simulacro", estiloBoton))
+        if (GUI.Button(new Rect(caja.x + (ancho - 250f) * 0.5f, caja.y + 276f, 250f, 44f), "Reiniciar simulacro (R)", estiloBoton))
             SceneManager.LoadScene(SceneManager.GetActiveScene().path);
     }
 
@@ -279,6 +337,10 @@ public class GestorSimulacro : MonoBehaviour
             fontSize = 16,
             alignment = TextAnchor.MiddleLeft,
             wordWrap = true
+        };
+        estiloHud = new GUIStyle(estiloTexto)
+        {
+            fontSize = 13
         };
         estiloEstado = new GUIStyle(estiloTexto)
         {

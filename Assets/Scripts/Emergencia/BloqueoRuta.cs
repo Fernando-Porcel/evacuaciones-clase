@@ -14,6 +14,7 @@ public class BloqueoRuta : MonoBehaviour
     bool bloqueado;
 
     public bool Bloqueado => bloqueado;
+    public GameObject Restos => restosVisibles;
 
     void Awake()
     {

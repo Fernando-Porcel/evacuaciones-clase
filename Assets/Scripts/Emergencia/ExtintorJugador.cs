@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -13,8 +14,22 @@ public class ExtintorJugador : MonoBehaviour
     [SerializeField, Min(1f)] float alcanceRecoger = 2.5f;
     [SerializeField, Min(1f)] float alcanceExtintor = 5f;
 
+    [SerializeField, Min(1f)] float segundosDeCarga = 12f;
+
+    readonly List<GameObject> extintoresExtra = new List<GameObject>();
     bool recogido;
+    float cargaRestante;
+    float finAviso;
     string aviso;
+
+    public GameObject ExtintorOriginal => extintorEnSuelo;
+
+    /// <summary>Añade otro extintor que también se puede recoger.</summary>
+    public void RegistrarExtintor(GameObject extintor)
+    {
+        if (extintor != null)
+            extintoresExtra.Add(extintor);
+    }
 
     void Awake()
     {
@@ -28,7 +43,8 @@ public class ExtintorJugador : MonoBehaviour
 
     void Update()
     {
-        aviso = string.Empty;
+        if (Time.time >= finAviso)
+            aviso = string.Empty;
 
         if (camara == null)
             return;
@@ -47,30 +63,62 @@ public class ExtintorJugador : MonoBehaviour
 
     void RevisarRecogida()
     {
-        if (extintorEnSuelo == null || !extintorEnSuelo.activeInHierarchy)
-            return;
-
         if (!Physics.Raycast(camara.transform.position, camara.transform.forward, out RaycastHit impacto,
                 alcanceRecoger, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             return;
 
-        Transform objetivo = impacto.collider.transform;
-        if (objetivo != extintorEnSuelo.transform && !objetivo.IsChildOf(extintorEnSuelo.transform))
+        GameObject extintor = BuscarExtintor(impacto.collider.transform);
+        if (extintor == null)
             return;
 
         aviso = "Presiona E para recoger el extintor";
         if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
         {
             recogido = true;
-            extintorEnSuelo.SetActive(false);
+            cargaRestante = segundosDeCarga;
+            finAviso = 0f;
+            extintor.SetActive(false);
             if (extintorEnMano != null)
                 extintorEnMano.SetActive(true);
             aviso = "Extintor recogido. Mantén clic izquierdo para rociar";
         }
     }
 
+    GameObject BuscarExtintor(Transform objetivo)
+    {
+        if (extintorEnSuelo != null && objetivo.IsChildOf(extintorEnSuelo.transform))
+            return extintorEnSuelo;
+
+        foreach (GameObject extintor in extintoresExtra)
+        {
+            if (extintor != null && objetivo.IsChildOf(extintor.transform))
+                return extintor;
+        }
+
+        return null;
+    }
+
+    void Vaciar()
+    {
+        recogido = false;
+        if (extintorEnMano != null)
+            extintorEnMano.SetActive(false);
+        if (chorro != null)
+            chorro.Stop();
+
+        aviso = "Extintor vacío. Busca otro: hay uno en cada piso";
+        finAviso = Time.time + 3f;
+    }
+
     void Rociar()
     {
+        cargaRestante -= Time.deltaTime;
+        if (cargaRestante <= 0f)
+        {
+            Vaciar();
+            return;
+        }
+
         if (chorro != null)
         {
             if (!chorro.isPlaying)
@@ -78,7 +126,7 @@ public class ExtintorJugador : MonoBehaviour
             chorro.Emit(4);
         }
 
-        aviso = "Rociando";
+        aviso = $"Rociando. Carga: {Mathf.CeilToInt(cargaRestante)} s";
         if (!Physics.Raycast(camara.transform.position, camara.transform.forward, out RaycastHit impacto,
                 alcanceExtintor, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             return;
@@ -100,6 +148,7 @@ public class ExtintorJugador : MonoBehaviour
         if (string.IsNullOrEmpty(aviso))
             return;
 
+        InterfazJugador.Aplicar();
         GUIStyle estilo = new GUIStyle(GUI.skin.box)
         {
             alignment = TextAnchor.MiddleCenter,
@@ -107,7 +156,7 @@ public class ExtintorJugador : MonoBehaviour
             wordWrap = true
         };
 
-        Rect area = new Rect(Screen.width * 0.5f - 210f, Screen.height - 108f, 420f, 52f);
+        Rect area = new Rect(InterfazJugador.Ancho * 0.5f - 210f, InterfazJugador.Alto - 108f, 420f, 52f);
         GUI.Box(area, aviso, estilo);
     }
 }

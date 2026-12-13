@@ -7,6 +7,8 @@ using UnityEngine;
 [RequireComponent(typeof(PersonaEvacuando))]
 public class PersonaDesorientada : MonoBehaviour
 {
+    [Header("Identidad y puntaje")]
+    [SerializeField] bool esDecano;
     [SerializeField] Renderer cuerpo;
     [SerializeField] Color colorNecesitaAyuda = new Color(1f, 0.48f, 0.08f, 1f);
 
@@ -18,12 +20,27 @@ public class PersonaDesorientada : MonoBehaviour
 
     public bool EsperandoAyuda => esperandoAyuda;
     public bool FueGuiada => ayudaAceptada;
+    public bool EsDecano => esDecano;
+    public string Cargo => esDecano ? "Decano de la facultad" : "Colaborador";
+    public int PuntosRescate => esDecano ? 100 : 10;
+
+    /// <summary>Dónde hay que ir a buscar a esta persona; se muestra en la misión.</summary>
+    public string Lugar { get; set; } = "Piso 1, oficina";
+
+    /// <summary>Configura el rol desde el generador de la oficina.</summary>
+    public void ConfigurarComoDecano(bool valor)
+    {
+        esDecano = valor;
+    }
 
     void Awake()
     {
         persona = GetComponent<PersonaEvacuando>();
         if (cuerpo == null)
-            cuerpo = GetComponentInChildren<Renderer>(true);
+        {
+            Transform torso = transform.Find("Cuerpo/Torso");
+            cuerpo = torso != null ? torso.GetComponent<Renderer>() : GetComponentInChildren<Renderer>(true);
+        }
 
         bloqueMaterial = new MaterialPropertyBlock();
     }

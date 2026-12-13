@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Events;
 
 /// <summary>
@@ -6,6 +7,9 @@ using UnityEngine.Events;
 /// </summary>
 public class GestorEmergencia : MonoBehaviour
 {
+    const float RADIO_DISTRIBUCION_PUNTO = 2.2f;
+    const float ANGULO_DORADO = 2.39996323f;
+
     [SerializeField, Min(0f)] float segundosAntesDeEmpezar = 5f;
     [SerializeField] UnityEvent alIniciarEmergencia;
 
@@ -42,12 +46,15 @@ public class GestorEmergencia : MonoBehaviour
 
         PersonaEvacuando[] personas = FindObjectsByType<PersonaEvacuando>();
         // Asigna el destino antes de invocar eventos antiguos que también llaman a Evacuar().
-        foreach (PersonaEvacuando persona in personas)
+        for (int i = 0; i < personas.Length; i++)
         {
+            PersonaEvacuando persona = personas[i];
             if (persona == null)
                 continue;
 
             persona.ConfigurarPuntoEncuentro(puntoEncuentro);
+            if (puntoEncuentro != null)
+                persona.ConfigurarDestinoEvacuacion(CalcularDestinoSeguro(persona, puntoEncuentro, i, personas.Length));
         }
 
         // Conserva las acciones actuales: fuego, humo, luces y sonido.
@@ -75,5 +82,27 @@ public class GestorEmergencia : MonoBehaviour
             else
                 persona.Evacuar();
         }
+    }
+
+    static Vector3 CalcularDestinoSeguro(PersonaEvacuando persona, Transform puntoEncuentro, int indice, int cantidad)
+    {
+        NavMeshAgent agente = persona.GetComponent<NavMeshAgent>();
+        int mascaraAreas = agente != null ? agente.areaMask : NavMesh.AllAreas;
+
+        float proporcion = (indice + 0.5f) / Mathf.Max(1, cantidad);
+        float radio = RADIO_DISTRIBUCION_PUNTO * Mathf.Sqrt(proporcion);
+        float angulo = indice * ANGULO_DORADO;
+        Vector3 candidato = puntoEncuentro.position + new Vector3(
+            Mathf.Cos(angulo) * radio,
+            0f,
+            Mathf.Sin(angulo) * radio);
+
+        if (NavMesh.SamplePosition(candidato, out NavMeshHit destino, 1f, mascaraAreas))
+            return destino.position;
+
+        if (NavMesh.SamplePosition(puntoEncuentro.position, out destino, 3f, mascaraAreas))
+            return destino.position;
+
+        return puntoEncuentro.position;
     }
 }

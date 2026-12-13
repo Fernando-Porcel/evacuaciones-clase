@@ -70,6 +70,30 @@ public class Fuego : MonoBehaviour
     }
 
     /// <summary>
+    /// Prepara una copia creada por DistribuidorEmergencia: es un foco suelto,
+    /// sin cadena de propagación y sin cortar el camino de las personas.
+    /// </summary>
+    public void ConfigurarComoExtra(float factorEscala)
+    {
+        fuegoSiguiente = null;
+        escalaInicial *= factorEscala;
+        transform.localScale = escalaInicial;
+
+        if (obstaculo != null)
+        {
+            obstaculo.enabled = false;
+            obstaculo = null;
+        }
+
+        if (sonido != null)
+        {
+            sonido.spatialBlend = 1f;
+            sonido.maxDistance = 12f;
+            sonido.rolloffMode = AudioRolloffMode.Linear;
+        }
+    }
+
+    /// <summary>
     /// La llama el evento "Al Iniciar Emergencia" del GestorEmergencia.
     /// </summary>
     public void Encender()
@@ -183,10 +207,13 @@ public class Fuego : MonoBehaviour
             return;
 
         Vector3 posicion = transform.position;
-        if (Mathf.Abs(posicion.z) <= LIMITE_Z_PASILLO)
+        GameObject pasillo = GameObject.Find("Pasillo central 3 m - nivel 1");
+        float centroZ = pasillo != null ? pasillo.transform.position.z : 0f;
+        float distancia = posicion.z - centroZ;
+        if (Mathf.Abs(distancia) <= LIMITE_Z_PASILLO)
             return;
 
-        posicion.z = Mathf.Sign(posicion.z) * DESPLAZAMIENTO_Z_PASILLO;
+        posicion.z = centroZ + Mathf.Sign(distancia) * DESPLAZAMIENTO_Z_PASILLO;
         transform.position = posicion;
     }
 

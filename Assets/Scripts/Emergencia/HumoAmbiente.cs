@@ -28,6 +28,12 @@ public class HumoAmbiente : MonoBehaviour
         RenderSettings.fogDensity = 0f;
     }
 
+    /// <summary>Vuelve a buscar los focos para incluir los creados al cargar la escena.</summary>
+    public void RefrescarFocos()
+    {
+        focos = FindObjectsByType<Fuego>();
+    }
+
     public void Activar()
     {
         activo = true;

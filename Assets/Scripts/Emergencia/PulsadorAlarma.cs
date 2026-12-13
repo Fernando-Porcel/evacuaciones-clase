@@ -53,6 +53,7 @@ public class PulsadorAlarma : MonoBehaviour
         if (!jugadorCerca || activado)
             return;
 
+        InterfazJugador.Aplicar();
         if (estiloAviso == null)
         {
             estiloAviso = new GUIStyle(GUI.skin.box)
@@ -62,7 +63,7 @@ public class PulsadorAlarma : MonoBehaviour
             };
         }
 
-        GUI.Box(new Rect(Screen.width * 0.5f - 190f, Screen.height - 84f, 380f, 40f),
+        GUI.Box(new Rect(InterfazJugador.Ancho * 0.5f - 190f, InterfazJugador.Alto - 84f, 380f, 40f),
             "E: activar alarma (misión opcional)", estiloAviso);
     }
 }
